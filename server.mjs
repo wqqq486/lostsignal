@@ -420,7 +420,7 @@ async function handle(req, res) {
     if (!isReadme && filename !== PUBLIC && !filename.startsWith(`${PUBLIC}${path.sep}`)) return reply(res, 403, { error: 'Forbidden.' });
     try {
       const ext = path.extname(filename).toLowerCase();
-      const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+      const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
       const contents = await readFile(filename);
       res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', 'x-content-type-options': 'nosniff', 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=86400' });
       return res.end(contents);
