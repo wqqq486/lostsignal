@@ -4,9 +4,10 @@ ENV NODE_ENV=production
 COPY package.json server.mjs README.md ./
 COPY public ./public
 RUN mkdir -p /app/data && chown -R node:node /app
-# Hosted volumes are usually mounted as root, and this app must write call state
-# to /app/data or the callback forgets the signal. Run as root so the mount works
-# on any platform; drop this line only if your volume is owned by uid 1000.
+# The app writes call state to /app/data or the callback forgets the signal.
+# Mount a host volume there (Railway Volumes, Fly volume, etc.). Railway's
+# builder rejects the Dockerfile VOLUME instruction, so it is set at runtime
+# by `railway volume add -m /app/data` instead. The container runs as root so
+# the mount is writable on any platform.
 EXPOSE 3000
-VOLUME ["/app/data"]
 CMD ["node", "server.mjs"]
