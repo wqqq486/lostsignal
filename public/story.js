@@ -87,14 +87,14 @@
     const n = normalize(text);
     if (state.phase === 'awaiting_signal') {
       if (!n) return { reply: 'Take your time. Any small word will do. Something just for us.' };
-      if (UNSURE.test(n)) {
-        return { reply: "Then don't reach for a clever one. Anything you won't forget. A colour. A street. A name. One word, and I'll keep it." };
-      }
       if (ASK.test(n)) {
         return { reply: "No, don't ask me that yet. Questions carry further than words out here. First, one small word. Something only we two know." };
       }
+      if (UNSURE.test(n)) {
+        return { reply: "Then don't reach for a clever one. Anything you won't forget. A colour. A street. A name. One word, and I'll keep it." };
+      }
       const words = n.split(' ').filter(Boolean);
-      if (words.length > 4) {
+      if (words.length > 3) {
         return { reply: "That's a sentence. A sentence is too heavy to carry through this much static. Give me one word instead." };
       }
       state.secret = text.slice(0, 60);
