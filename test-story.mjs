@@ -141,6 +141,33 @@ for (const [phrase, state, expected] of decisions) {
   assert.equal(again.ending, 'rescued');
 }
 
+// 8. Opening chatter must not be swallowed as the signal word.
+{
+  const chatty = ['Hello?', 'Are you there?', "I'm not sure", 'What do you mean?',
+    'I do not know what to say', 'Hi, this is weird', 'sorry, who is this'];
+  for (const phrase of chatty) {
+    const state = S.freshSession();
+    state.calls = 1;
+    const result = S.addTurn(state, phrase);
+    assert.equal(state.phase, 'awaiting_signal', `"${phrase}" must not become the word`);
+    assert.equal(state.secret, '', `"${phrase}" must not be stored`);
+    assert.equal(result.ending, undefined);
+    assert.match(result.reply, /word/i, `"${phrase}" should be answered with a nudge`);
+  }
+
+  // A real one-to-four word answer still records and hands off.
+  const ok = S.freshSession();
+  ok.calls = 1;
+  assert.match(S.addTurn(ok, 'lighthouse').reply, /call me back when you're ready/i);
+  assert.equal(ok.secret, 'lighthouse');
+
+  // Sentences are too long to carry.
+  const long = S.freshSession();
+  long.calls = 1;
+  S.addTurn(long, 'I think maybe the light above the door is blinking again');
+  assert.equal(long.phase, 'awaiting_signal');
+}
+
 console.log(JSON.stringify({
   status: 'PASS',
   checks: [
@@ -150,6 +177,7 @@ console.log(JSON.stringify({
     'saying the signal word is not a decision',
     'clues work in either order',
     'first call hands off to the callback',
-    'endings stay stable'
+    'endings stay stable',
+    'opening chatter is answered instead of becoming the word'
   ]
 }, null, 2));

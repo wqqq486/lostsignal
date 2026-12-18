@@ -27,6 +27,12 @@
   const NO = /^(no|nope|nah|not yet|dont|do not|keep it|leave it|stay|不|别)\b/;
   const MEMORY = /\b(who (chose|picked|made|said|gave)|what (did i|did we|was the last|were the last|was our|happened|do you remember)|how (did|was) (the call|we|it)|before (the line|we disconnected|it went quiet)|last call|first call|earlier call|remember|remind me|our word|the word i gave)\b|上次|第一次|发生了什么|还记得|谁想的|暗号/;
   const KNOCK = /\b(knock|knocks|knocking|tap|taps|twice|two times|double tap)\b|敲|轻拍/;
+  // The first turn only counts as the signal word when it really is one. A
+  // caller who opens with "hello?", "I'm not sure" or a full sentence should be
+  // answered in character and asked again, not have the mystery collapse in
+  // their first five seconds.
+  const ASK = /\?|^(what|who|where|when|why|how|can|could|do|does|did|are|is|am|will|would|should|may|hello|hi|hey|anyone|anybody|somebody|sorry)\b|吗|呢|什么|谁|为什么|怎么|你在|有人/;
+  const UNSURE = /\b(i dont know|dont know|not sure|unsure|no idea|i cant|cant decide|confused|what do you mean|i dont understand|whatever)\b|不知道|不确定|不明白|随便/;
 
   function freshSession() {
     const now = Date.now();
@@ -81,9 +87,19 @@
     const n = normalize(text);
     if (state.phase === 'awaiting_signal') {
       if (!n) return { reply: 'Take your time. Any small word will do. Something just for us.' };
+      if (UNSURE.test(n)) {
+        return { reply: "Then don't reach for a clever one. Anything you won't forget. A colour. A street. A name. One word, and I'll keep it." };
+      }
+      if (ASK.test(n)) {
+        return { reply: "No, don't ask me that yet. Questions carry further than words out here. First, one small word. Something only we two know." };
+      }
+      const words = n.split(' ').filter(Boolean);
+      if (words.length > 4) {
+        return { reply: "That's a sentence. A sentence is too heavy to carry through this much static. Give me one word instead." };
+      }
       state.secret = text.slice(0, 60);
       state.phase = 'signal_leaked';
-      return { reply: "Thank you. I heard you. Wait... something outside just said it back in my voice. Okay. We don't need to say it again. Hang up, then call me back when you're ready. I'll remember you.", mode: 'recorded-signal' };
+      return { reply: `Thank you. I heard you — “${state.secret}”. Wait... something outside just said it back in my voice. Okay. We don't need to say it again. Hang up, then call me back when you're ready. I'll remember you.`, mode: 'recorded-signal' };
     }
 
     if (state.calls < 2) return { reply: greeting(state) };
