@@ -1,0 +1,16 @@
+{
+  "name": "lostsignal-voice-npc",
+  "version": "1.0.0",
+  "private": false,
+  "description": "A two-call sci-fi audio mystery, powered by Twilio ConversationRelay.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "check": "node --check server.mjs && node --check public/app.js"
+  },
+  "license": "MIT"
+}
