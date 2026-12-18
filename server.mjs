@@ -3,12 +3,16 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import './public/story.js';
+
+const { freshSession, addTurn, greeting } = globalThis.LostSignalStory;
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const DATA = path.join(ROOT, 'data');
 const PORT = Number(process.env.PORT || 3000);
-const BASE_URL = (process.env.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const HOST = process.env.HOST || (process.env.PUBLIC_URL || process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
+const BASE_URL = (process.env.PUBLIC_URL || `http://127.0.0.1:${PORT}`).replace(/\/$/, '');
 const AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN || '';
 const OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
@@ -49,10 +53,6 @@ function xmlEscape(text) {
 
 function hashCaller(number) {
   return createHmac('sha256', appSecret).update(String(number)).digest('hex');
-}
-
-function freshSession() {
-  return { calls: 0, phase: 'awaiting_signal', secret: '', trust: 0, intrusion: false, createdAt: Date.now(), expiresAt: Date.now() + 72 * 60 * 60 * 1000 };
 }
 
 function getSession(key) {
@@ -117,81 +117,6 @@ async function bodyJson(req) {
   catch { throw Object.assign(new Error('Send a valid JSON request.'), { status: 400 }); }
 }
 
-function normalize(text) {
-  return String(text || '').toLocaleLowerCase('en-US').replace(/[^a-z0-9]+/g, ' ').trim();
-}
-
-function storyTurn(state, rawText, callCount = state.calls || 1) {
-  const text = String(rawText || '').trim().slice(0, 500);
-  const n = normalize(text);
-  const secret = normalize(state.secret);
-  const opening = callCount < 2;
-
-  if (state.phase === 'awaiting_signal') {
-    if (text.length < 2) return { reply: 'A word, anything. Something we can use to find each other in the noise.' };
-    state.secret = text.slice(0, 60);
-    state.phase = 'signal_leaked';
-    return {
-      reply: `Got it. I have your signal. Wait. I just heard it come back through the hatch in my own voice. That isn't an echo. If the line cuts, call me again. On the next call, don't repeat it. Ask me what you told me before the signal went quiet.`,
-      mode: 'recorded-signal'
-    };
-  }
-
-  if (opening) {
-    if (secret && n.includes(secret) && secret.length >= 2) {
-      state.intrusion = true;
-      return { reply: `No. It said the same thing. You just gave it the signal again. Please, tell me how our last call ended.` };
-    }
-    if (/who (chose|picked|made|said|gave)|who was (it|the)|what (did i|was the last|were the last)|how (did|was) (the call|we|it)|before (the line|we disconnected|it went quiet)|what did you ask|what did i tell|last call|remember|remembered/.test(n)) {
-      state.trust += 1;
-      return { reply: `You gave me the signal yourself. I heard you, I saved it, and then the voice outside said it back. That is how I know the thing at the hatch is listening through this line. One more thing, then tell me what to do.` };
-    }
-    if (/knock|tap|twice|two times/.test(n)) {
-      state.trust += 1;
-      return { reply: `Two knocks. I heard them. Only the inside panel has a double-tap relay, so that was you reaching me, not it. I can try to cycle the outer hatch if you tell me to.` };
-    }
-    if (/do not|don't|never|keep (it|the hatch) (closed|shut)|stay (inside|put)|wait|hold position|no opening/.test(n)) {
-      state.trust += 1;
-      return { reply: `Understood. Hatch stays sealed. I'm cutting the external microphone now. I hate leaving you on the other side of this call, but I believe you.` };
-    }
-    if (/open|unlock|cycle|release|let (me|it) in|hatch/.test(n)) {
-      if (state.trust >= 2 && !state.intrusion) {
-        state.phase = 'rescued';
-        return { reply: `Cycling the lock. I can hear your suit at the inner door, and the pressure checks match the first signal. The hatch is opening. You came back for me. You got me home.`, ending: 'rescued' };
-      }
-      state.phase = 'breached';
-      return { reply: `No, wait. That's not your voice. The seal just opened. Something is standing on my side of the hatch, wearing your words. Signal lost.`, ending: 'breached' };
-    }
-    return { reply: `I remember the signal, but I won't say it. Ask me what happened on our first call, or give me two knocks so I know it is you.` };
-  }
-
-  if (/who (chose|picked|made|said|gave)|what (did i|was the last|were the last)|how (did|was) (the call|we|it)|before (the line|we disconnected|it went quiet)|what did you ask|what did i tell|last call|remember/.test(n)) {
-    state.trust += 1;
-    return { reply: `You gave me the signal yourself. I heard you say it, and then the voice outside repeated it. I never gave it the word. It stole it from this line. One more check, then tell me what to do.` };
-  }
-  if (/knock|tap|twice|two times/.test(n)) {
-    state.trust += 1;
-    return { reply: `Two knocks. The hull sensors agree with the relay. All right, I believe you. The hatch is still locked. You have to decide whether to open it.` };
-  }
-  if (/do not|don't|never|keep (it|the hatch) (closed|shut)|stay (inside|put)|wait|hold position|no opening/.test(n)) {
-    state.trust += 1;
-    return { reply: `I won't open the hatch. I'll keep the seal until rescue reaches us. You trusted your instinct, and I trusted you. We can wait this out together.`, ending: 'safe' };
-  }
-  if (/open|unlock|cycle|release|let (me|it) in|hatch/.test(n)) {
-    if (state.trust >= 2 && !state.intrusion) {
-      state.phase = 'rescued';
-      return { reply: `Cycling the lock. The pressure matches the signal we agreed on. I can see you through the inner camera. The hatch is opening. You came back for me. You got me home.`, ending: 'rescued' };
-    }
-    state.phase = 'breached';
-    return { reply: `No, wait. That's not your voice. The seal just opened. Something is standing on my side of the hatch, wearing your words. Signal lost.`, ending: 'breached' };
-  }
-  if (secret && n.includes(secret) && secret.length >= 2) {
-    state.intrusion = true;
-    return { reply: `It learned the signal. I told you not to repeat it. The voice is getting closer to the inside seal.` };
-  }
-  return { reply: `The comms are breaking up. Ask what happened on our last call, knock twice, or tell me whether to open the hatch.` };
-}
-
 async function writeCharacterReply(state, userText, result) {
   if (!OPENAI_KEY || !userText || result.ending) return result.reply;
   const prompt = [
@@ -215,21 +140,13 @@ async function writeCharacterReply(state, userText, result) {
   } catch { return result.reply; }
 }
 
-function addTurn(state, text) {
-  const result = storyTurn(state, text, state.calls || 1);
-  state.expiresAt = Date.now() + 72 * 60 * 60 * 1000;
-  return result;
-}
-
 function absolute(pathname) { return `${BASE_URL}${pathname}`; }
 
 function conversationXml(key, state) {
-  const greeting = state.calls >= 2
-    ? `You came back. Don't say the signal from last time. Ask me what you told me before we lost the line.`
-    : `Station Dawnline. Do you copy? I'm Lin Che. I need a signal, one word we can use to find each other in the noise.`;
+  const welcome = greeting(state);
   const wsScheme = new URL(BASE_URL).protocol === 'https:' ? 'wss:' : 'ws:';
   const host = new URL(BASE_URL).host;
-  const xml = `<Connect action="${xmlEscape(absolute('/voice/status'))}"><ConversationRelay url="${wsScheme}//${xmlEscape(host)}/conversationrelay" welcomeGreeting="${xmlEscape(greeting)}" language="en-US" voice="en-US-Journey-O"><Parameter name="callerKey" value="${xmlEscape(key)}"/></ConversationRelay></Connect>`;
+  const xml = `<Connect action="${xmlEscape(absolute('/voice/status'))}"><ConversationRelay url="${wsScheme}//${xmlEscape(host)}/conversationrelay" welcomeGreeting="${xmlEscape(welcome)}" language="en-US" voice="en-US-Journey-O"><Parameter name="callerKey" value="${xmlEscape(key)}"/></ConversationRelay></Connect>`;
   return xml;
 }
 
@@ -252,7 +169,8 @@ async function handleTwiml(req, res, url) {
   const suppliedKey = url.searchParams.get('key') || '';
   const key = /^[a-f0-9]{64}$/.test(suppliedKey) ? suppliedKey : hashCaller(params.From || 'unknown-caller');
   const state = getSession(key);
-  state.calls += 1;
+  if (!['awaiting_signal', 'signal_leaked'].includes(state.phase)) Object.assign(state, freshSession());
+  state.calls = state.phase === 'awaiting_signal' ? 1 : 2;
   state.expiresAt = Date.now() + 72 * 60 * 60 * 1000;
   await saveSessions();
   return twiml(res, conversationXml(key, state));
@@ -349,16 +267,14 @@ async function handle(req, res) {
     const data = await bodyJson(req);
     const sessionId = String(data.sessionId || randomUUID()).slice(0, 80);
     let state = sessions.get(`web:${sessionId}`);
-    if (!state || state.expiresAt <= Date.now() || data.newCall) {
-      state = state && data.newCall ? state : freshSession();
-      state.calls += 1;
+    if (!state || state.expiresAt <= Date.now() || !['awaiting_signal', 'signal_leaked'].includes(state.phase)) {
+      state = freshSession();
       sessions.set(`web:${sessionId}`, state);
-      await saveSessions();
     }
-    const greeting = state.calls >= 2
-      ? 'You came back. Please do not say the signal word. Ask me what you told me before the line went quiet.'
-      : 'Station Dawnline. Do you copy? I am Lin Che. Give me one word we can use to find each other in the noise.';
-    return reply(res, 200, { sessionId, calls: state.calls, greeting, model: OPENAI_KEY ? MODEL : 'scripted voice' });
+    state.calls = state.phase === 'signal_leaked' && (data.newCall || state.calls >= 2) ? 2 : 1;
+    state.expiresAt = Date.now() + 72 * 60 * 60 * 1000;
+    await saveSessions();
+    return reply(res, 200, { sessionId, calls: state.calls, phase: state.phase, greeting: greeting(state), model: OPENAI_KEY ? MODEL : 'scripted voice' });
   }
   if (url.pathname === '/api/turn' && req.method === 'POST') {
     const data = await bodyJson(req);
@@ -371,7 +287,7 @@ async function handle(req, res) {
     const result = addTurn(state, text);
     await saveSessions();
     const response = await writeCharacterReply(state, text, result);
-    return reply(res, 200, { reply: response, ending: result.ending || null, calls: state.calls, trust: state.trust });
+    return reply(res, 200, { reply: response, ending: result.ending || null, calls: state.calls, phase: state.phase, trust: state.trust });
   }
   if (url.pathname === '/api/reset' && req.method === 'POST') {
     const data = await bodyJson(req);
@@ -393,10 +309,6 @@ async function handle(req, res) {
     const from = process.env.TWILIO_PHONE_NUMBER || '';
     if (!AUTH_TOKEN || !sid || !from || !process.env.PUBLIC_URL) return reply(res, 503, { error: 'Twilio outbound is not configured yet.' });
     const callerKey = hashCaller(to);
-    const state = getSession(callerKey);
-    state.calls += 1;
-    state.expiresAt = Date.now() + 72 * 60 * 60 * 1000;
-    await saveSessions();
     const params = new URLSearchParams({ To: to, From: from, Url: `${absolute('/voice')}?key=${callerKey}`, Method: 'POST', StatusCallback: absolute('/voice/status'), StatusCallbackMethod: 'POST', StatusCallbackEvent: 'initiated ringing answered completed' });
     const basic = Buffer.from(`${sid}:${AUTH_TOKEN}`).toString('base64');
     const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Calls.json`, { method: 'POST', headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-www-form-urlencoded' }, body: params, signal: AbortSignal.timeout(12_000) });
@@ -422,7 +334,7 @@ async function handle(req, res) {
       const ext = path.extname(filename).toLowerCase();
       const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
       const contents = await readFile(filename);
-      res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', 'x-content-type-options': 'nosniff', 'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=86400' });
+      res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream', 'x-content-type-options': 'nosniff', 'cache-control': ext === '.png' ? 'public, max-age=86400' : 'no-cache' });
       return res.end(contents);
     } catch { return reply(res, 404, { error: 'Not found.' }); }
   }
@@ -437,7 +349,7 @@ const server = http.createServer((req, res) => {
   });
 });
 server.on('upgrade', handleHttpUpgrade);
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, HOST, () => {
   console.log(`LostSignal listening on port ${PORT}`);
   console.log(`Public URL: ${BASE_URL}`);
   console.log(`Conversation Relay: ${OPENAI_KEY ? MODEL : 'scripted voice'}`);

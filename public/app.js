@@ -1,235 +1,235 @@
-const $ = (selector) => document.querySelector(selector);
-const elements = {
-  log: $('#message-log'), input: $('#message-input'), form: $('#message-form'), start: $('#start-button'),
-  callback: $('#callback-button'), reset: $('#reset-button'), quick: $('#quick-prompts'), inputWrap: $('#input-wrap'),
-  status: $('#radio-status-label'), dot: $('#connection-dot'), quality: $('#link-quality'), callCount: $('#call-count'),
-  subtitle: $('#transmission-subtitle'), logCount: $('#voice-log-count'), model: $('#model-label'), footnote: $('#experience-footnote'),
-  phone: $('#phone-link'), sound: $('#sound-button'), soundLabel: $('#sound-label'), wave: $('.wave-bars')
-};
-
-const STORAGE_KEY = 'lostsignal-session-id';
-let sessionId = localStorage.getItem(STORAGE_KEY) || crypto.randomUUID();
-let calls = 0;
-let messageCount = 0;
-let active = false;
-let audioContext;
-let droneGain;
-
-localStorage.setItem(STORAGE_KEY, sessionId);
-
-function timestamp() {
-  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' }).format(new Date()) + ' UTC';
-}
-
-function setStatus(label, connected = false) {
-  elements.status.textContent = label;
-  elements.dot.classList.toggle('active', connected);
-  elements.wave.classList.toggle('is-active', connected);
-  elements.quality.textContent = connected ? '▰ ▰ ▰ ▰ ▱' : '— — — — —';
-}
-
-function speak(text) {
-  if (!('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = 'en-US';
-  utterance.rate = 0.89;
-  utterance.pitch = 0.87;
-  const voice = window.speechSynthesis.getVoices().find(candidate => /en-US/i.test(candidate.lang));
-  if (voice) utterance.voice = voice;
-  window.speechSynthesis.speak(utterance);
-}
-
-function addMessage(speaker, content, isUser = false) {
-  const empty = elements.log.querySelector('.empty-state');
-  if (empty) empty.remove();
-  const item = document.getElementById('message-template').content.cloneNode(true);
-  const article = item.querySelector('.message');
-  const name = item.querySelector('.message-speaker');
-  const text = item.querySelector('.message-text');
-  article.classList.toggle('user', isUser);
-  name.textContent = speaker;
-  text.textContent = content;
-  item.querySelector('.message-time').textContent = timestamp();
-  item.querySelector('.speak-message').addEventListener('click', () => speak(content));
-  elements.log.append(item);
-  messageCount += 1;
-  elements.logCount.textContent = String(messageCount).padStart(2, '0');
-  elements.log.scrollTop = elements.log.scrollHeight;
-}
-
-function resetLog() {
-  elements.log.innerHTML = '<div class="empty-state"><span class="empty-symbol">◉</span><span>THE CHANNEL IS QUIET.</span><span>THAT DOESN\'T MEAN YOU\'RE ALONE.</span></div>';
-  messageCount = 0;
-  elements.logCount.textContent = '00';
-}
-
-function setCallState(callNumber) {
-  calls = callNumber;
-  elements.callCount.textContent = `CALL ${String(calls).padStart(2, '0')} / TWO`; 
-  elements.start.hidden = calls > 0;
-  elements.callback.hidden = calls === 0;
-  elements.quick.hidden = calls < 2;
-  elements.inputWrap.hidden = !active;
-  elements.callback.innerHTML = calls >= 2
-    ? '<span class="button-icon">↻</span> REPLAY THE STORY <span class="button-arrow">→</span>'
-    : '<span class="button-icon">↻</span> HANG UP &amp; CALL BACK <span class="button-arrow">→</span>';
-}
-
-async function beginCall(newCall = false) {
-  elements.start.disabled = true;
-  elements.callback.disabled = true;
-  setStatus('ESTABLISHING LINK', true);
-  elements.subtitle.textContent = 'Waking the comms line…';
-  try {
-    const response = await fetch('/api/session', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId, newCall })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Could not open the channel.');
-    calls = data.calls;
-    active = true;
-    resetLog();
-    setCallState(calls);
-    setStatus('SIGNAL ACQUIRED', true);
-    elements.subtitle.textContent = calls >= 2 ? 'Incoming call · Dawnline Airlock 03' : 'Incoming call · Dawnline Airlock 03';
-    addMessage('LIN CHE / INCOMING', data.greeting);
-    speak(data.greeting);
-    elements.input.focus();
-    elements.footnote.textContent = 'Simulation mode. Use your keyboard, or listen to Lin’s browser voice. Hang up and call back to continue the story.';
-    elements.footnote.classList.add('live-note');
-  } catch (error) {
-    setStatus('CHANNEL OFFLINE');
-    elements.subtitle.textContent = error.message;
-  } finally {
-    elements.start.disabled = false;
-    elements.callback.disabled = false;
+(() => {
+  'use strict';
+  const $ = sel => document.querySelector(sel);
+  const el = {
+    log: $('#message-log'), input: $('#message-input'), form: $('#message-form'), start: $('#start-button'),
+    callback: $('#callback-button'), reset: $('#reset-button'), quick: $('#quick-prompts'), inputWrap: $('#input-wrap'),
+    status: $('#radio-status-label'), dot: $('#connection-dot'), quality: $('#link-quality'), callCount: $('#call-count'),
+    subtitle: $('#transmission-subtitle'), logCount: $('#voice-log-count'), model: $('#model-label'), footnote: $('#experience-footnote'),
+    phone: $('#phone-link'), sound: $('#sound-button'), soundLabel: $('#sound-label'), wave: $('.wave-bars')
+  };
+  const prompts = Array.from(el.quick.querySelectorAll('button'));
+  const storageKey = 'lostsignal-session-id';
+  const storyKey = 'lostsignal-local-state-v2';
+  const story = globalThis.LostSignalStory;
+  const lastWordImage = $('.last-word-image');
+  if (lastWordImage) lastWordImage.src = $('.hero-image > img').src;
+  const localFile = location.protocol === 'file:' || document.documentElement.hasAttribute('data-offline');
+  let offline = localFile;
+  let call = 0, busy = false, active = false, lastLine = '', state;
+  let voice = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+  // Some browser file previews and privacy modes disable localStorage.
+  function read(key) { try { return localStorage.getItem(key); } catch { return null; } }
+  function save(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch { /* The same open tab can still complete both calls. */ }
   }
-}
-
-async function sendMessage(text) {
-  const message = text.trim();
-  if (!message || !active) return;
-  elements.input.value = '';
-  addMessage('YOU / TRANSMITTING', message, true);
-  setStatus('RECEIVING', true);
-  elements.input.disabled = true;
-  elements.form.querySelector('button').disabled = true;
+  function newId() {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+  let sessionId = read(storageKey);
+  if (!offline && !/^[a-zA-Z0-9-]{8,80}$/.test(sessionId || '')) {
+    sessionId = newId();
+    save(storageKey, sessionId);
+  }
   try {
-    const response = await fetch('/api/turn', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId, text: message })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'The line went quiet.');
-    setStatus('VOICE CARRIER DETECTED', true);
-    addMessage('LIN CHE / INCOMING', data.reply);
-    speak(data.reply);
-    setCallState(data.calls);
-    elements.quick.hidden = data.calls < 2;
-    if (data.ending) {
-      elements.subtitle.textContent = data.ending === 'rescued' ? 'AIRLOCK CYCLE / RESCUE CONFIRMED' : data.ending === 'safe' ? 'AIRLOCK SEALED / HOLDING POSITION' : 'SIGNAL LOST / END OF LOG';
-      setStatus(data.ending === 'breached' ? 'SIGNAL LOST' : 'CALL ENDED', data.ending !== 'breached');
-      elements.callback.innerHTML = '<span class="button-icon">↻</span> REPLAY THE STORY <span class="button-arrow">→</span>';
-    } else if (data.calls === 1) {
-      elements.subtitle.textContent = 'The signal just came back through the hatch.';
+    const saved = JSON.parse(read(storyKey));
+    if (saved?.expiresAt > Date.now() && ['awaiting_signal', 'signal_leaked'].includes(saved.phase)) state = saved;
+    else if (saved) save(storyKey, null);
+  } catch { save(storyKey, null); }
+
+  function runLocal(action, body) {
+    if (action === 'reset') {
+      state = undefined;
+      save(storyKey, null);
+      return {};
+    }
+    let result = {};
+    if (action === 'session') {
+      if (!state || state.expiresAt <= Date.now()) state = story.freshSession();
+      state.calls = state.phase === 'signal_leaked' && (body.newCall || state.calls >= 2) ? 2 : 1;
+      result.greeting = story.greeting(state);
     } else {
-      elements.subtitle.textContent = 'The next decision is yours.';
+      result = story.addTurn(state, body.text);
     }
-  } catch (error) {
-    addMessage('SYSTEM / LINK ERROR', error.message);
-  } finally {
-    elements.input.disabled = false;
-    elements.form.querySelector('button').disabled = false;
-    elements.input.focus();
+    save(storyKey, result.ending ? null : JSON.stringify(state));
+    return { ...result, calls: state.calls, phase: state.phase };
   }
-}
-
-elements.start.addEventListener('click', () => beginCall(false));
-elements.callback.addEventListener('click', async () => {
-  if (calls >= 2) {
-    await fetch('/api/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId }) });
-    sessionId = crypto.randomUUID();
-    localStorage.setItem(STORAGE_KEY, sessionId);
-    calls = 0;
+  async function request(action, body = {}) {
+    if (offline) return runLocal(action, body);
+    const response = await fetch('/api/' + action, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId, ...body }), signal: AbortSignal.timeout(10000)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Please try again.');
+    return data;
   }
-  active = false;
-  elements.inputWrap.hidden = true;
-  setStatus('CHANNEL CLOSING');
-  await beginCall(calls >= 1);
-});
-
-elements.form.addEventListener('submit', event => {
-  event.preventDefault();
-  sendMessage(elements.input.value);
-});
-
-elements.quick.addEventListener('click', event => {
-  const button = event.target.closest('[data-prompt]');
-  if (button) sendMessage(button.dataset.prompt);
-});
-
-elements.reset.addEventListener('click', async () => {
-  active = false;
-  await fetch('/api/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId }) });
-  sessionId = crypto.randomUUID();
-  localStorage.setItem(STORAGE_KEY, sessionId);
-  calls = 0;
-  resetLog();
-  setCallState(0);
-  setStatus('CHANNEL STANDBY');
-  elements.subtitle.textContent = 'A voice is waiting on the other side.';
-  elements.footnote.textContent = 'A 2–3 minute browser simulation. The live phone line appears here when the Twilio number is connected.';
-  elements.footnote.classList.remove('live-note');
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-});
-
-elements.sound.addEventListener('click', () => {
-  const enabled = elements.sound.getAttribute('aria-pressed') === 'true';
-  if (enabled) {
-    droneGain?.gain.setTargetAtTime(0, audioContext.currentTime, 0.2);
-    elements.sound.setAttribute('aria-pressed', 'false');
-    elements.soundLabel.textContent = 'HEAR THE OPENING LINE';
-    return;
+  function status(label, connected = false) {
+    el.status.textContent = label;
+    el.dot.classList.toggle('active', connected);
+    el.wave.classList.toggle('is-active', connected);
+    el.quality.textContent = connected ? '▰ ▰ ▰ ▰ ▱' : '— — — — —';
   }
-  if (!('speechSynthesis' in window)) {
-    elements.soundLabel.textContent = 'BROWSER AUDIO UNAVAILABLE';
-    return;
+  function speak(text, manual = false) {
+    if (!window.speechSynthesis || (!manual && !voice) || !text) return;
+    try {
+      speechSynthesis.cancel();
+      const line = new SpeechSynthesisUtterance(text);
+      line.lang = 'en-US';
+      line.rate = 0.94;
+      const voices = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang));
+      const match = voices.find(v => v.localService && /Zira|Samantha|Aria|Jenny/i.test(v.name)) || voices.find(v => v.localService);
+      if (match) line.voice = match;
+      speechSynthesis.speak(line);
+    } catch { /* Captions always remain visible. */ }
   }
-  try {
-    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.value = 48;
-    gain.gain.value = 0.018;
-    oscillator.connect(gain).connect(audioContext.destination);
-    oscillator.start();
-    droneGain = gain;
-  } catch { /* The voice still plays if browser audio is unavailable. */ }
-  elements.sound.setAttribute('aria-pressed', 'true');
-  elements.soundLabel.textContent = 'TRANSMISSION PLAYING / MUTE';
-  speak('Log zero one. If you can hear this, this is Lin. I am alone inside Dawnline station. Something outside the airlock is speaking in my voice. I am listening.');
-});
-
-async function loadProjectConfig() {
-  try {
-    const response = await fetch('/api/config');
-    const config = await response.json();
-    elements.model.textContent = `${config.model.toUpperCase()} / STANDBY`;
-    if (config.callNumber) {
-      elements.phone.href = `tel:${config.callNumber.replace(/[^+\d]/g, '')}`;
-      elements.phone.hidden = false;
-      elements.footnote.textContent = `Live line: ${config.callNumber}. The browser simulation is available if you cannot call the number.`;
+  function addMessage(content, isUser = false) {
+    el.log.querySelector('.empty-state')?.remove();
+    const item = $('#message-template').content.cloneNode(true);
+    item.querySelector('.message').classList.toggle('user', isUser);
+    item.querySelector('.message-speaker').textContent = isUser ? 'YOU / TRANSMITTING' : 'LIN CHE / INCOMING';
+    item.querySelector('.message-text').textContent = content;
+    item.querySelector('time').textContent = new Date().toISOString().slice(11, 16) + ' UTC';
+    const listen = item.querySelector('button');
+    if (isUser || !window.speechSynthesis) listen.remove();
+    else listen.addEventListener('click', () => speak(content, true));
+    el.log.append(item);
+    el.logCount.textContent = String(el.log.children.length).padStart(2, '0');
+    el.log.scrollTop = el.log.scrollHeight;
+    if (!isUser) {
+      lastLine = content;
+      speak(content);
     }
-    if (config.liveVoiceEnabled && config.callNumber) {
-      elements.footnote.classList.add('live-note');
-      elements.footnote.textContent = `The live Twilio line is active at ${config.callNumber}. You can also try the browser simulation.`;
-    }
-  } catch {
-    elements.model.textContent = 'BROWSER SIMULATION / READY';
   }
-}
+  function lock(value) {
+    busy = value;
+    for (const control of [el.start, el.callback, el.input, el.reset, el.form.querySelector('button'), ...prompts]) {
+      control.disabled = value;
+    }
+  }
+  function render(data) {
+    call = data.calls || 0;
+    const callback = call === 1 && data.phase === 'signal_leaked';
+    const ended = Boolean(data.ending);
+    active = call > 0 && !callback && !ended;
+    el.callCount.textContent = call ? 'CALL 0' + call + ' / 02' : 'NO CALLS LOGGED';
+    el.start.hidden = call > 0;
+    el.callback.hidden = !(callback || ended);
+    el.callback.textContent = ended ? '↻  REPLAY THE STORY' : '☎  HANG UP & CALL BACK  →';
+    el.inputWrap.hidden = el.quick.hidden = !active;
+    el.input.placeholder = call === 1 ? 'Type a secret word, e.g. Northstar' : 'Ask a question or give an order…';
+    prompts.forEach((button, index) => { button.hidden = (call === 1) !== (index === 0); });
+    if (ended) {
+      el.subtitle.textContent = { safe: 'AIRLOCK SEALED / HOLDING POSITION', rescued: 'RESCUE CONFIRMED', breached: 'SIGNAL LOST / END OF LOG' }[data.ending];
+      status(data.ending === 'breached' ? 'SIGNAL LOST' : 'CALL ENDED');
+    } else if (callback) {
+      el.subtitle.textContent = 'The line went quiet. Call back to continue.';
+      status('SIGNAL INTERRUPTED');
+    } else {
+      el.subtitle.textContent = call ? 'Lin Che · Dawnline Airlock 03' : 'A voice is waiting on the other side.';
+      status(call ? 'SIGNAL ACQUIRED' : 'CHANNEL STANDBY', Boolean(call));
+    }
+  }
+  function scrollToCall() {
+    $('#transmission-card').scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (active && matchMedia('(pointer:fine)').matches) el.input.focus({ preventScroll: true });
+    if (!active && !el.callback.hidden) el.callback.focus({ preventScroll: true });
+  }
+  async function begin(newCall = false) {
+    if (busy) return;
+    if (active) return scrollToCall();
+    lock(true);
+    status('ESTABLISHING LINK', true);
+    try {
+      const data = await request('session', { newCall });
+      el.log.replaceChildren();
+      render(data);
+      addMessage(data.greeting);
+    } catch (error) {
+      status('CHANNEL OFFLINE');
+      el.subtitle.textContent = 'Could not connect. Open LostSignal.html for the offline version.';
+    } finally { lock(false); }
+    scrollToCall();
+  }
+  async function send(text) {
+    const message = text.trim();
+    if (!message || !active || busy) return;
+    lock(true);
+    status('RECEIVING', true);
+    try {
+      const data = await request('turn', { text: message });
+      el.input.value = '';
+      addMessage(message, true);
+      addMessage(data.reply);
+      render(data);
+    } catch (error) {
+      status('LINK INTERRUPTED');
+      el.subtitle.textContent = error.message + ' Retry, or reset the story.';
+    } finally { lock(false); }
+    if (!active) el.callback.scrollIntoView({ block: 'nearest' });
+    else if (matchMedia('(pointer:fine)').matches) el.input.focus({ preventScroll: true });
+  }
+  const initial = el.log.firstElementChild.cloneNode(true);
+  async function reset() {
+    if (busy) return;
+    lock(true);
+    window.speechSynthesis?.cancel();
+    try { await request('reset'); } catch { /* Rotate the local session even if offline. */ }
+    if (!offline) { sessionId = newId(); save(storageKey, sessionId); }
+    lastLine = el.input.value = '';
+    el.log.replaceChildren(initial.cloneNode(true));
+    el.logCount.textContent = '00';
+    render({});
+    lock(false);
+  }
+  el.start.addEventListener('click', () => begin());
+  for (const link of document.querySelectorAll('.top-cta,.hero-actions .button-primary,.last-word-cta')) {
+    link.addEventListener('click', event => { event.preventDefault(); if (!call) begin(); else scrollToCall(); });
+  }
+  el.callback.addEventListener('click', async () => {
+    if (call === 2) await reset();
+    await begin(call === 1);
+  });
+  el.form.addEventListener('submit', event => { event.preventDefault(); send(el.input.value); });
+  el.quick.addEventListener('click', event => {
+    const prompt = event.target.closest('button');
+    if (prompt) send(prompt.dataset.prompt);
+  });
+  el.reset.addEventListener('click', reset);
+  el.sound.hidden = !voice;
+  el.sound.addEventListener('click', () => {
+    voice = !voice;
+    el.sound.setAttribute('aria-pressed', String(voice));
+    el.soundLabel.textContent = voice ? 'VOICE ON · MUTE' : 'VOICE OFF · UNMUTE';
+    if (voice) speak(lastLine);
+    else window.speechSynthesis?.cancel();
+  });
 
-loadProjectConfig();
+  function useBrowser() {
+    offline = true;
+    el.model.textContent = 'OFFLINE / READY';
+    el.footnote.textContent = 'Browser demo · Type a word or pick a reply. Your story stays in this browser. No phone or login required.';
+    if (!document.documentElement.hasAttribute('data-offline')) {
+      for (const link of document.querySelectorAll('a[href="/README.md"]')) link.href = '../README.md';
+    }
+  }
+  async function configure() {
+    if (offline) return useBrowser();
+    try {
+      const response = await fetch('/api/config', { signal: AbortSignal.timeout(3500) });
+      const config = await response.json();
+      if (config.project !== 'LostSignal') throw new Error('No game server');
+      el.model.textContent = config.model.toUpperCase() + ' / READY';
+      if (config.liveVoiceEnabled && config.callNumber) {
+        el.phone.href = 'tel:' + config.callNumber.replace(/[^+\d]/g, '');
+        el.phone.hidden = false;
+        el.footnote.textContent = 'Twilio line · ' + config.callNumber + ' · You can also play in this browser.';
+      }
+    } catch { if (!call && !busy) useBrowser(); }
+  }
+  configure();
+})();

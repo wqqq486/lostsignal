@@ -8,11 +8,12 @@
   <meta property="og:title" content="LostSignal · Stay on the line">
   <meta property="og:description" content="A two-call science-fiction mystery. Your first word changes the second call.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="/assets/lostsignal-key-visual.png">
+  <meta property="og:image" content="./assets/lostsignal-key-visual.png">
   <title>LostSignal — The line remembers</title>
-  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./story.js" defer></script>
+  <script src="./app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -23,14 +24,14 @@
 
   <main id="top">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-image" role="img" aria-label="A lone astronaut looks out of an airlock window at a distant blue planet"></div>
+      <div class="hero-image" role="img" aria-label="A lone astronaut looks out of an airlock window at a distant blue planet"><img src="./assets/lostsignal-key-visual.png" alt="" aria-hidden="true"></div>
       <div class="hero-vignette"></div>
       <div class="hero-content">
         <div class="eyebrow"><span class="eyebrow-line"></span> AN AUDIO MYSTERY IN TWO CALLS <span class="eyebrow-index">NO. 001—026</span></div>
         <h1 id="hero-title">The line<br>remembers<span class="period">.</span></h1>
-        <p class="hero-copy">You hear a voice in the dark. You give it a word to remember.<br>Three hours later, it calls back with your voice.</p>
+        <p class="hero-copy">An astronaut asks you for a secret word.<br>Something outside her airlock repeats it in her voice.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#transmission"><span class="button-icon">↗</span> ENTER THE TRANSMISSION <span class="button-arrow">→</span></a>
+          <a class="button button-primary" href="#transmission"><span class="button-icon">☎</span> ANSWER THE CALL <span class="button-arrow">→</span></a>
           <a class="button button-quiet" href="#story">HOW IT WORKS <span aria-hidden="true">↓</span></a>
         </div>
       </div>
@@ -41,7 +42,7 @@
 
     <section class="intro-strip" aria-label="Experience details">
       <div><span class="strip-label">A REAL-TIME VOICE AGENT</span><span class="strip-value"><i></i> LISTENING FOR A SIGNAL</span></div>
-      <div><span class="strip-label">PICK UP, SPEAK, CALL BACK</span><span class="strip-value">NO SCRIPT. NO RIGHT ANSWER.</span></div>
+      <div><span class="strip-label">PICK UP, SPEAK, CALL BACK</span><span class="strip-value">TWO CALLS. THREE ENDINGS.</span></div>
       <div class="strip-right"><span class="strip-label">YOUR STORY CONTINUES</span><span class="strip-value">ACROSS THE LINE <span class="strip-arrow">↗</span></span></div>
     </section>
 
@@ -66,8 +67,11 @@
             <div class="empty-state"><span class="empty-symbol">◉</span><span>THE CHANNEL IS QUIET.</span><span>THAT DOESN'T MEAN YOU'RE ALONE.</span></div>
           </div>
           <div class="quick-prompts" id="quick-prompts" hidden>
+            <button type="button" data-prompt="Northstar">USE “NORTHSTAR”</button>
             <button type="button" data-prompt="What did I tell you before the line went quiet?">WHAT HAPPENED BEFORE?</button>
             <button type="button" data-prompt="Knock twice on the inside panel.">KNOCK TWICE</button>
+            <button type="button" data-prompt="Open the hatch.">OPEN THE HATCH</button>
+            <button type="button" data-prompt="Keep the hatch sealed.">KEEP IT SEALED</button>
           </div>
           <div class="transmission-input-wrap" id="input-wrap" hidden>
             <form class="transmission-form" id="message-form">
@@ -75,16 +79,16 @@
               <input id="message-input" name="message" maxlength="500" autocomplete="off" placeholder="Say something. Anything." required>
               <button type="submit" aria-label="Send transmission">↗</button>
             </form>
-            <div class="input-footer"><span>ENTER TO TRANSMIT</span><span>YOUR FIRST WORD MATTERS</span></div>
+            <div class="input-footer"><span>ENTER TO TRANSMIT</span><span>OR PICK A REPLY ABOVE</span></div>
           </div>
-          <div class="transmission-bottom" id="transmission-bottom"><span><i class="lock-icon">◇</i> END-TO-END VOICE RELAY</span><span id="model-label">SCRIPTED VOICE / STANDBY</span></div>
+          <div class="transmission-bottom" id="transmission-bottom"><span><i class="lock-icon">◇</i> BROWSER SIMULATION</span><span id="model-label">SCRIPTED VOICE / STANDBY</span></div>
         </div>
       </div>
 
       <div class="experience-controls" id="experience-controls">
         <button class="button button-primary" id="start-button" type="button"><span class="button-icon">☎</span> ANSWER THE CALL <span class="button-arrow">→</span></button>
         <button class="button button-light" id="callback-button" type="button" hidden><span class="button-icon">↻</span> HANG UP &amp; CALL BACK <span class="button-arrow">→</span></button>
-        <button class="button button-quiet sound-button" id="sound-button" type="button" aria-pressed="false"><span class="sound-icon">◖</span> <span id="sound-label">LISTEN TO THE TRANSMISSION</span></button>
+        <button class="button button-quiet sound-button" id="sound-button" type="button" aria-pressed="true"><span class="sound-icon">◖</span> <span id="sound-label">VOICE ON · MUTE</span></button>
         <a class="button button-quiet call-button" id="phone-link" href="tel:" hidden>CALL THE LIVE LINE <span>↗</span></a>
         <p class="experience-footnote" id="experience-footnote">A 2–3 minute browser simulation. The live phone line appears here when the Twilio number is connected.</p>
       </div>
@@ -117,7 +121,7 @@
     </section>
 
     <section class="last-word">
-      <div class="last-word-bg"></div><div class="last-word-content"><span class="last-word-label">ONE LAST THING</span><p>If it knows your voice,<br>should you let it in<span class="period">?</span></p><a href="#transmission" class="last-word-cta">FIND OUT FOR YOURSELF <span>↗</span></a></div><span class="last-word-coordinate">END OF TRANSMISSION &nbsp; — &nbsp; 00:00:03</span>
+      <div class="last-word-bg" aria-hidden="true"><img class="last-word-image" alt=""></div><div class="last-word-content"><span class="last-word-label">ONE LAST THING</span><p>If it knows your voice,<br>should you let it in<span class="period">?</span></p><a href="#transmission" class="last-word-cta">FIND OUT FOR YOURSELF <span>↗</span></a></div><span class="last-word-coordinate">END OF TRANSMISSION &nbsp; — &nbsp; 00:00:03</span>
     </section>
   </main>
   <footer class="footer"><a class="wordmark footer-wordmark" href="#top"><span class="brand-mark" aria-hidden="true">L<span>·</span>S</span><span class="brand-name">LOST<span>SIGNAL</span></span></a><span class="footer-center">A VOICE-FIRST SCI-FI MYSTERY &nbsp;·&nbsp; TWILIO VOICE AI HACKATHON</span><a class="footer-github" href="/README.md">OPEN SOURCE / MIT <span>↗</span></a></footer>

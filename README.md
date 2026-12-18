@@ -8,13 +8,17 @@ The project includes a working browser simulation, a Twilio ConversationRelay vo
 
 ## Start the experience
 
-Requirements are Node.js 20 or later. No `npm install` is needed.
+**Play without setup** — Open `LostSignal.html` in your browser from the release package. If working from a source checkout, open `public/index.html` with its neighboring files in place. Select **Answer the call**, type a word or pick the sample, then select **Hang up & call back**. The browser plays the full scripted mystery locally. No account, server or installation is required. Audio depends on the voices installed on your device. Captions and clickable replies work without audio. This mode does not contact Twilio or the model API. It uses browser storage when available and otherwise keeps progress in this tab.
+
+**Run the server** — Use Node.js 20 or later. No `npm install` is needed. The default local binding is `127.0.0.1`. Run `node build-offline.mjs` to rebuild the single-file edition.
+
+**Run automated checks** — `npm run check` verifies JavaScript syntax. `npm test` runs the end-to-end server and story checks.
 
 ```sh
 node server.mjs
 ```
 
-Open [http://localhost:3000](http://localhost:3000), select **Answer the call**, and speak to Lin with the text input. After the first exchange, select **Hang up & call back**. Ask her about the previous call, use the two-knock prompt, and choose what happens to the airlock. The browser synthesizes Lin's lines with the local device's English voice. This is an interactive simulation. It is separate from the live Twilio phone call.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) while the service is running. The server-backed version uses the same controls. Ask Lin about the previous call, use the two-knock prompt, and choose what happens to the airlock. The browser synthesizes Lin's lines with the local device's English voice. This is an interactive simulation. It is separate from the live Twilio phone call.
 
 An optional OpenAI API key adds generated character dialogue to the rule-based story. Without a key, the built-in dialogue runs locally.
 
