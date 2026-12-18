@@ -81,8 +81,16 @@
       const line = new SpeechSynthesisUtterance(text);
       line.lang = 'en-US';
       line.rate = 0.94;
+      line.pitch = 1;
+      line.volume = 1;
       const voices = speechSynthesis.getVoices().filter(v => /^en[-_]US/i.test(v.lang));
-      const match = voices.find(v => v.localService && /Zira|Samantha|Aria|Jenny/i.test(v.name)) || voices.find(v => v.localService);
+      const match = voices.find(v => /microsoft ava multilingual online \(natural\)/i.test(v.name))
+        || voices.find(v => /\bava online \(natural\)/i.test(v.name))
+        || voices.find(v => /\bjenny online \(natural\)/i.test(v.name))
+        || voices.find(v => /\baria online \(natural\)/i.test(v.name))
+        || voices.find(v => /zira/i.test(v.name))
+        || voices.find(v => v.localService && /^en[-_]US/i.test(v.lang))
+        || voices.find(v => /^en[-_]US/i.test(v.lang));
       if (match) line.voice = match;
       speechSynthesis.speak(line);
     } catch { /* Captions always remain visible. */ }
@@ -211,8 +219,10 @@
 
   function useBrowser() {
     offline = true;
-    el.model.textContent = 'OFFLINE / READY';
-    el.footnote.textContent = 'Browser demo · Type a word or pick a reply. Your story stays in this browser. No phone or login required.';
+    el.model.textContent = 'AVA NATURAL VOICE / READY';
+    el.footnote.textContent = voice
+      ? 'Voice by Microsoft Ava Natural · internet needed · turn voice off for captions only.'
+      : 'Captions enabled · This browser does not expose speech synthesis.';
     if (!document.documentElement.hasAttribute('data-offline')) {
       for (const link of document.querySelectorAll('a[href="/README.md"]')) link.href = '../README.md';
     }

@@ -4,21 +4,21 @@
 
 LostSignal is a voice-first science-fiction mystery told across two calls. A stranded astronaut asks the caller to choose a private signal word. The word carries into the next call, where questions and small actions build trust and shape the ending. It is designed for the Twilio Voice AI Hackathon, Track 2, Voice-First NPC.
 
-The project includes a working browser simulation, a Twilio ConversationRelay voice agent, optional OpenAI dialogue, an original key visual, and a complete submission and recording kit. The browser simulation runs locally with Node.js and no third-party packages. Live phone service requires a Twilio account, an onboarded ConversationRelay project, a public HTTPS host with WebSocket support, and a Twilio phone number.
+The project includes a working browser simulation, a Twilio ConversationRelay voice agent, optional OpenAI dialogue, an original key visual, and a complete submission and recording kit. Lin's revised performance uses warmer dialogue, gentler pauses and quieter reassurance. In supported browsers, playback prefers Microsoft's natural US-English Ava voice. The real telephone line uses Twilio's supported Google Chirp 3 HD US-English Aoede voice. Phone service requires an enabled, configured Twilio account and must be auditioned live before release.
 
 ## Start the experience
 
-**Play without setup** — Open `LostSignal.html` in your browser from the release package. If working from a source checkout, open `public/index.html` with its neighboring files in place. Select **Answer the call**, type a word or pick the sample, then select **Hang up & call back**. The browser plays the full scripted mystery locally. No account, server or installation is required. Audio depends on the voices installed on your device. Captions and clickable replies work without audio. This mode does not contact Twilio or the model API. It uses browser storage when available and otherwise keeps progress in this tab.
+**Play without setup** — Open `LostSignal.html` in Edge, or serve the project with `node server.mjs` and open `http://127.0.0.1:3000`. Select **Answer the call**, type a word or pick the sample, then select **Hang up & call back**. The story works locally with no account or installation. Edge offers a natural US-English female voice. In other browsers, the available English voice varies by device. Captions and clickable replies work without audio. The single-file demo never contacts Twilio or an AI text API. It uses browser storage when available and otherwise keeps progress in this tab.
 
 **Run the server** — Use Node.js 20 or later. No `npm install` is needed. The default local binding is `127.0.0.1`. Run `node build-offline.mjs` to rebuild the single-file edition.
 
-**Run automated checks** — `npm run check` verifies JavaScript syntax. `npm test` runs the end-to-end server and story checks.
+**Run automated checks** — `npm run check` verifies JavaScript syntax. `npm test` runs the server, story and voice configuration checks with an isolated temporary data directory.
 
 ```sh
 node server.mjs
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000) while the service is running. The server-backed version uses the same controls. Ask Lin about the previous call, use the two-knock prompt, and choose what happens to the airlock. The browser synthesizes Lin's lines with the local device's English voice. This is an interactive simulation. It is separate from the live Twilio phone call.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000) while the service is running. The server-backed version uses the same controls. Ask Lin about the previous call, use the two-knock prompt, and choose what happens to the airlock. In supported browsers, the app prefers the natural English US Ava voice. This remains an interactive browser simulation, separate from the live Twilio telephone call.
 
 An optional OpenAI API key adds generated character dialogue to the rule-based story. Without a key, the built-in dialogue runs locally.
 

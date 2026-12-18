@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 data/
+.test-data/
 node_modules/
 npm-debug.log*
 *.log

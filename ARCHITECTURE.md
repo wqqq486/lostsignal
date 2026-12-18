@@ -8,6 +8,8 @@
 4. ConversationRelay sends a setup message and live transcription prompt messages over WebSocket. The Node server processes completed turns and returns JSON `text` messages for speech output.
 5. The conversation ends when the caller hangs up. The compact story state remains for 72 hours so the callback can continue the mystery.
 
+ConversationRelay uses Twilio's supported US-English Google Chirp 3 HD Aoede voice. In Microsoft Edge, the browser preview prefers the available US-English Microsoft Ava Natural neural voice. Voice names and playback support can vary between other browsers and devices.
+
 ## Request security
 
 The inbound webhook and callback validate `X-Twilio-Signature` against the configured Twilio Auth Token and canonical `PUBLIC_URL`. The WebSocket upgrade validates the signature before switching protocols and accepts the ConversationRelay endpoint with either supported trailing-slash form. The public URL must match the externally configured Twilio URL, including scheme and hostname. The service fails closed in production when the Twilio Auth Token is missing.
