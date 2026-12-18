@@ -154,6 +154,7 @@
     status('ESTABLISHING LINK', true);
     try {
       const data = await request('session', { newCall });
+      save('lostsignal-played', '1');
       el.log.replaceChildren();
       render(data);
       addMessage(data.greeting);
@@ -237,7 +238,20 @@
       if (config.liveVoiceEnabled && config.callNumber) {
         el.phone.href = 'tel:' + config.callNumber.replace(/[^+\d]/g, '');
         el.phone.hidden = false;
-        el.footnote.textContent = 'Twilio line · ' + config.callNumber + ' · You can also play in this browser.';
+        el.footnote.textContent = 'Twilio line · ' + config.callNumber + ' · ';
+        if (config.callbackEnabled) {
+          const alt = document.createElement('a');
+          alt.href = '/call';
+          alt.textContent = 'or leave your number for a callback';
+          el.footnote.append(alt, document.createTextNode('.'));
+        } else {
+          el.footnote.append('You can also play in this browser.');
+        }
+      } else if (config.callbackEnabled) {
+        el.phone.href = '/call';
+        el.phone.hidden = false;
+        el.phone.innerHTML = 'GET A CALL BACK <span>↗</span>';
+        el.footnote.textContent = 'Leave a number and the relay will ring you, or play the whole story in this browser.';
       }
     } catch { if (!call && !busy) useBrowser(); }
   }

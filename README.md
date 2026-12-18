@@ -30,7 +30,7 @@ An optional OpenAI API key adds generated character dialogue to the rule-based s
 4. In Twilio's phone-number configuration, set the incoming voice webhook to `https://YOUR-HOST/voice`, HTTP POST. The app returns TwiML and connects the call to `wss://YOUR-HOST/conversationrelay` through ConversationRelay.
 5. Test from a permitted phone number. Check the Twilio debugger and service logs if the call is rejected. Signature verification uses the canonical `PUBLIC_URL`, including its host and path. Behind a proxy, make sure the Twilio URL matches the public URL exactly.
 
-Do not check in `.env`, account credentials, phone numbers used for private demos, outbound tokens, or caller transcripts. An optional outbound judge call is enabled through `POST /api/outbound`, with an `Authorization: Bearer YOUR_OUTBOUND_TRIGGER_TOKEN` header and a JSON body containing an international E.164 number. It accepts at most three requests per source IP every ten minutes. The token must be shared securely with testers. Twilio account and number restrictions still apply.
+Do not check in `.env`, account credentials, phone numbers used for private demos, outbound tokens, or caller transcripts. An optional outbound judge call is enabled through `POST /api/outbound`, with an `Authorization: Bearer YOUR_OUTBOUND_TRIGGER_TOKEN` header and a JSON body containing an international E.164 number. Add the browser session's `sessionId` to that body to continue the same story on the phone, so a caller who chose a word online does not start over. For judges, the public callback page at `/call` does the same thing without a token: they enter a number, the relay rings it, and their browser session carries over. It is limited to two calls per hour per IP and twenty calls per day (`CALLBACK_PER_IP`, `CALLBACK_DAILY_LIMIT`). The public endpoints are also rate limited with `TURN_PER_IP` and `TURN_PER_SESSION`. It accepts at most three requests per source IP every ten minutes. The token must be shared securely with testers. Twilio account and number restrictions still apply.
 
 ## Architecture
 
@@ -54,7 +54,27 @@ Twilio handles speech recognition, speech synthesis, and live call turn-taking. 
 
 Game state is keyed by an HMAC of the caller's number, with an `APP_SECRET`. The number and call transcript are not saved. The signal phrase and a small amount of game state are saved for up to 72 hours. It is automatically removed on a later save after expiration. Browser-session state is kept in local storage and expires on the same schedule. No call recording is configured. The product is an interactive fiction experience and is not an emergency service.
 
-## Deploy with Docker
+## Deploy with Railway
+
+Railway supplies HTTPS, a public domain and WebSocket upgrades, which is exactly what ConversationRelay needs. `railway.json` already builds from the included `Dockerfile`.
+
+1. Push this folder to a public GitHub repository. `LICENSE` and `README.md` stay at the root so the license badge shows on the repository page.
+2. In Railway: **New Project → Deploy from GitHub repo** and pick the repository. The first build takes about two minutes.
+3. **Settings → Networking → Generate Domain.** Copy that domain; it is `PUBLIC_URL`. Use the exact origin, lower-case, with no trailing slash.
+4. Under **Variables**, add:
+   - `PUBLIC_URL` — the generated domain, `https://…`
+   - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` — from the Twilio console
+   - `TWILIO_PHONE_NUMBER`, `PUBLIC_PHONE_NUMBER` — the same E.164 number unless the public one differs
+   - `APP_SECRET` — a long random value, for example `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+   - optional: `OPENAI_API_KEY`, `OPENAI_MODEL`, `OUTBOUND_TRIGGER_TOKEN`, `CALLBACK_PER_IP`, `CALLBACK_DAILY_LIMIT`
+5. Add a **Volume** mounted at `/app/data`. Without it, every redeploy forgets the signal word and the callback starts over.
+6. Redeploy, then open `https://YOUR-DOMAIN/healthz`. It should answer `{"status":"ok"}`.
+7. In the Twilio console, set the number's **A call comes in** webhook to `https://YOUR-DOMAIN/voice`, HTTP POST.
+8. Open `https://YOUR-DOMAIN/call` on a phone and request a callback.
+
+Do not set the port yourself: the container listens on the `PORT` Railway injects, and binding moves to `0.0.0.0` as soon as `PUBLIC_URL` exists. If `/voice` answers "Call verification failed", `PUBLIC_URL` and the console webhook differ somewhere — check scheme, host, and any `/voice` path duplication.
+
+## Deploy with Docker (alternative)
 
 ```sh
 docker build -t lostsignal .

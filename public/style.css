@@ -46,3 +46,4 @@
 }
 
 .experience-controls .button,.button-quiet,.button-primary{font-size:12px}.quick-prompts button{font-size:11px;min-height:36px}.message-text{font-size:16px;line-height:1.55}.transmission-subtitle,.experience-footnote{font-size:13px}.transmission-form input{font-size:16px}.architecture-node p,.story-beat p,.architecture-head>p,.story-description{font-size:14px}
+.experience-footnote a{color:var(--green);border-bottom:1px solid rgba(179,207,180,.45)}.experience-footnote a:hover{color:var(--orange);border-color:var(--orange)}

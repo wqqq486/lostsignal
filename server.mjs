@@ -9,6 +9,26 @@ const { freshSession, addTurn, greeting } = globalThis.LostSignalStory;
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
+
+// Local setup uses an ignored .env file. Explicit host variables take priority.
+async function loadLocalEnv() {
+  try {
+    const contents = await readFile(path.join(ROOT, '.env'), 'utf8');
+    for (const rawLine of contents.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+      const match = rawLine.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+      if (!match || process.env[match[1]] !== undefined) continue;
+      let value = match[2];
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+      else value = value.replace(/\s+#.*$/, '');
+      process.env[match[1]] = value;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+await loadLocalEnv();
+
 const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || (process.env.PUBLIC_URL || process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
@@ -18,17 +38,37 @@ const OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
 const jsonHeaders = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 const RATE_WINDOW = 10 * 60 * 1000;
+// Public callback limits. Judges only need one call each; the daily cap is the
+// ceiling on what a stranger can spend on this Twilio account.
+const CALLBACK_PER_IP = Number(process.env.CALLBACK_PER_IP || 2);
+const CALLBACK_HOURLY = 60 * 60 * 1000;
+const CALLBACK_DAILY_LIMIT = Number(process.env.CALLBACK_DAILY_LIMIT || 20);
+const TURN_PER_IP = Number(process.env.TURN_PER_IP || 120);
+const TURN_PER_SESSION = Number(process.env.TURN_PER_SESSION || 60);
 const sessions = new Map();
 const outboundRates = new Map();
+const callbackRates = new Map();
+const turnRates = new Map();
+let callbackDay = '';
+let callbackCount = 0;
 let appSecret = process.env.APP_SECRET || '';
 let saveChain = Promise.resolve();
 
-await mkdir(DATA, { recursive: true });
+await mkdir(DATA, { recursive: true }).catch(error => {
+  console.warn(`Could not create ${DATA}:`, error.code || error.message);
+  console.warn('Calls will work, but nothing will survive a restart.');
+});
 if (!appSecret) {
   try { appSecret = (await readFile(path.join(DATA, '.app-secret'), 'utf8')).trim(); }
   catch {
     appSecret = randomBytes(32).toString('hex');
-    await writeFile(path.join(DATA, '.app-secret'), appSecret, { mode: 0o600 });
+    try { await writeFile(path.join(DATA, '.app-secret'), appSecret, { mode: 0o600 }); }
+    catch (error) {
+      // A volume mounted by the platform can be owned by another user. Keep
+      // serving instead of crash-looping, and say exactly what is degraded.
+      console.warn(`Could not save ${path.join(DATA, '.app-secret')}:`, error.code || error.message);
+      console.warn('This instance keeps one secret in memory; a restart forgets every signal word.');
+    }
   }
 }
 try {
@@ -173,6 +213,54 @@ function isAdmin(req) {
 
 function clientIp(req) { return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim(); }
 
+// Sliding-window limiter. peek() checks without spending, mark() spends a slot.
+function recentHits(map, key, windowMs) {
+  const now = Date.now();
+  const hits = (map.get(key) || []).filter(at => at > now - windowMs);
+  map.set(key, hits);
+  return hits;
+}
+function rateLimited(map, key, windowMs, limit) { return recentHits(map, key, windowMs).length >= limit; }
+function markRate(map, key) {
+  const hits = map.get(key) || [];
+  hits.push(Date.now());
+  map.set(key, hits);
+}
+function callbackBudgetLeft() {
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== callbackDay) { callbackDay = day; callbackCount = 0; }
+  return callbackCount < CALLBACK_DAILY_LIMIT;
+}
+function spendCallback() {
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== callbackDay) { callbackDay = day; callbackCount = 0; }
+  callbackCount += 1;
+}
+
+// Place one outbound call through the same relay the inbound line uses. The
+// caller key lets a browser session continue on the phone.
+async function startOutboundCall(to, callerKey) {
+  const sid = process.env.TWILIO_ACCOUNT_SID || '';
+  const from = process.env.TWILIO_PHONE_NUMBER || '';
+  if (!AUTH_TOKEN || !sid || !from || !process.env.PUBLIC_URL) return { status: 503, body: { error: 'Twilio outbound is not configured yet.' } };
+  const params = new URLSearchParams({ To: to, From: from, Url: `${absolute('/voice')}?key=${callerKey}`, Method: 'POST', StatusCallback: absolute('/voice/status'), StatusCallbackMethod: 'POST', StatusCallbackEvent: 'initiated ringing answered completed' });
+  const basic = Buffer.from(`${sid}:${AUTH_TOKEN}`).toString('base64');
+  const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Calls.json`, { method: 'POST', headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-www-form-urlencoded' }, body: params, signal: AbortSignal.timeout(12_000) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    // Keep the provider detail in the log; judges should never read Twilio errors.
+    console.error('Outbound call failed:', result.code || '', result.message || response.status);
+    return { status: 502, body: { error: 'The call could not be placed right now. You can still play the story in the browser.' } };
+  }
+  return { status: 202, body: { status: 'queued', message: 'The relay is calling now.', callSid: result.sid } };
+}
+
+function callerKeyFor(to, sessionId) {
+  const id = String(sessionId || '');
+  const webKey = /^[a-zA-Z0-9-]{8,80}$/.test(id) ? `web:${id}` : '';
+  return webKey && sessions.has(webKey) ? webKey : hashCaller(to);
+}
+
 async function handleTwiml(req, res, url) {
   const params = req.method === 'POST' ? await bodyParams(req) : Object.fromEntries(url.searchParams.entries());
   const signatureUrl = `${BASE_URL}${url.pathname}${url.search}`;
@@ -272,6 +360,7 @@ async function handle(req, res) {
     callNumber: process.env.PUBLIC_PHONE_NUMBER || process.env.TWILIO_PHONE_NUMBER || '',
     liveVoiceEnabled: Boolean(process.env.PUBLIC_URL && AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER),
     outboundTriggerEnabled: Boolean(process.env.OUTBOUND_TRIGGER_TOKEN && process.env.TWILIO_ACCOUNT_SID && AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER),
+    callbackEnabled: Boolean(process.env.PUBLIC_URL && AUTH_TOKEN && process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_PHONE_NUMBER),
     demoOnly: !process.env.PUBLIC_URL || !AUTH_TOKEN
   });
   if (url.pathname === '/api/session' && req.method === 'POST') {
@@ -293,6 +382,10 @@ async function handle(req, res) {
     if (!/^[a-zA-Z0-9-]{8,80}$/.test(id)) return reply(res, 400, { error: 'Start a transmission first.' });
     const state = sessions.get(`web:${id}`);
     if (!state || state.expiresAt <= Date.now()) return reply(res, 410, { error: 'This transmission has expired. Start a new call.' });
+    const ip = clientIp(req);
+    if (rateLimited(turnRates, ip, RATE_WINDOW, TURN_PER_IP)) return reply(res, 429, { error: 'Too many messages from this connection. Please try again shortly.' });
+    if ((state.turns || 0) >= TURN_PER_SESSION) return reply(res, 429, { error: 'This transmission has gone on long enough. Start a new call.' });
+    markRate(turnRates, ip);
     const text = String(data.text || '').trim().slice(0, 500);
     if (!text) return reply(res, 400, { error: 'Say something before you transmit.' });
     const result = addTurn(state, text);
@@ -311,22 +404,29 @@ async function handle(req, res) {
   if (url.pathname === '/api/outbound' && req.method === 'POST') {
     if (!isAdmin(req)) return reply(res, 401, { error: 'A valid demo access token is required.' });
     const ip = clientIp(req);
-    const recent = (outboundRates.get(ip) || []).filter(at => at > Date.now() - RATE_WINDOW);
-    if (recent.length >= 3) return reply(res, 429, { error: 'Demo call limit reached for now. Please try again in ten minutes.' });
+    if (rateLimited(outboundRates, ip, RATE_WINDOW, 3)) return reply(res, 429, { error: 'Demo call limit reached for now. Please try again in ten minutes.' });
     const data = await bodyJson(req);
-    const to = String(data.to || '').trim();
+    const to = String(data.to || '').trim().replace(/[\s()-]/g, '');
     if (!/^\+[1-9]\d{7,14}$/.test(to)) return reply(res, 400, { error: 'Use an international number, for example +14155550123.' });
-    const sid = process.env.TWILIO_ACCOUNT_SID || '';
-    const from = process.env.TWILIO_PHONE_NUMBER || '';
-    if (!AUTH_TOKEN || !sid || !from || !process.env.PUBLIC_URL) return reply(res, 503, { error: 'Twilio outbound is not configured yet.' });
-    const callerKey = hashCaller(to);
-    const params = new URLSearchParams({ To: to, From: from, Url: `${absolute('/voice')}?key=${callerKey}`, Method: 'POST', StatusCallback: absolute('/voice/status'), StatusCallbackMethod: 'POST', StatusCallbackEvent: 'initiated ringing answered completed' });
-    const basic = Buffer.from(`${sid}:${AUTH_TOKEN}`).toString('base64');
-    const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Calls.json`, { method: 'POST', headers: { authorization: `Basic ${basic}`, 'content-type': 'application/x-www-form-urlencoded' }, body: params, signal: AbortSignal.timeout(12_000) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) return reply(res, 502, { error: result.message || 'Twilio could not start the call.' });
-    outboundRates.set(ip, [...recent, Date.now()]);
-    return reply(res, 202, { status: 'queued', message: 'The relay is calling now.', callSid: result.sid });
+    const result = await startOutboundCall(to, callerKeyFor(to, data.sessionId));
+    if (result.status === 202) markRate(outboundRates, ip);
+    return reply(res, result.status, result.body);
+  }
+  // Public callback: a judge types a number here instead of dialing in. The
+  // number is used once and never stored; limits cap what a stranger can spend.
+  if (url.pathname === '/api/callback' && req.method === 'POST') {
+    const data = await bodyJson(req);
+    const to = String(data.to || '').trim().replace(/[\s()-]/g, '');
+    if (!/^\+[1-9]\d{7,14}$/.test(to)) return reply(res, 400, { error: 'Enter a number in international format, for example +14155550123.' });
+    if (!process.env.PUBLIC_URL || !AUTH_TOKEN || !process.env.TWILIO_ACCOUNT_SID || !process.env.TWILIO_PHONE_NUMBER) {
+      return reply(res, 503, { error: 'The callback line is not live yet. You can still play the whole story in the browser.' });
+    }
+    if (!callbackBudgetLeft()) return reply(res, 429, { error: "The demo line has used today's calls. You can still play the story in the browser." });
+    const ip = clientIp(req);
+    if (rateLimited(callbackRates, ip, CALLBACK_HOURLY, CALLBACK_PER_IP)) return reply(res, 429, { error: 'A callback was already sent from this connection. Try again in an hour.' });
+    const result = await startOutboundCall(to, callerKeyFor(to, data.sessionId));
+    if (result.status === 202) { markRate(callbackRates, ip); spendCallback(); }
+    return reply(res, result.status, result.body);
   }
   if (url.pathname === '/voice' && ['POST', 'GET'].includes(req.method)) return handleTwiml(req, res, url);
   if (url.pathname === '/voice/status' && req.method === 'POST') {
@@ -337,7 +437,7 @@ async function handle(req, res) {
   }
 
   if (req.method === 'GET') {
-    const safePath = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+    const safePath = url.pathname === '/' ? '/index.html' : url.pathname === '/call' ? '/call.html' : decodeURIComponent(url.pathname);
     const isReadme = url.pathname === '/README.md';
     const filename = isReadme ? path.join(ROOT, 'README.md') : path.resolve(PUBLIC, `.${safePath}`);
     if (!isReadme && filename !== PUBLIC && !filename.startsWith(`${PUBLIC}${path.sep}`)) return reply(res, 403, { error: 'Forbidden.' });

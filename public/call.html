@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090c0e">
+  <meta name="description" content="Leave a number and Lin Che will call you back. The LostSignal callback line.">
+  <title>LostSignal — Callback</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <style>
+    :root{--ink:#090c0e;--ink-2:#0d1113;--panel:#111718;--line:#2b3231;--paper:#e8e4da;--muted:#9b9c94;--dim:#69736d;--orange:#e87751;--green:#b3cfb4;--mono:'Consolas','Courier New',monospace;--sans:'Segoe UI',Arial,sans-serif;--serif:'Iowan Old Style','Palatino Linotype',Georgia,serif}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:var(--ink);color:var(--paper);font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
+    a{color:inherit;text-decoration:none}
+    .topbar{height:79px;display:flex;align-items:center;justify-content:space-between;padding:0 36px;border-bottom:1px solid var(--line)}
+    .brand{display:flex;align-items:center;gap:14px}
+    .brand-mark{width:37px;height:37px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:1px;font-family:var(--mono);font-size:12px;letter-spacing:.5px}
+    .brand-mark span{color:var(--orange)}
+    .brand-name{font-family:var(--mono);font-size:11px;letter-spacing:2.4px}
+    .brand-name span{color:var(--muted)}
+    .back{font-family:var(--mono);font-size:9px;letter-spacing:.8px;color:var(--muted);border:1px solid var(--line);padding:11px 14px}
+    .back:hover{color:var(--orange);border-color:var(--orange)}
+    main{flex:1;display:flex;align-items:center;justify-content:center;padding:48px 24px}
+    .card{width:100%;max-width:560px;border:1px solid var(--line);background:var(--ink-2);padding:44px 40px 38px;position:relative}
+    .card::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--orange)}
+    .eyebrow{font-family:var(--mono);font-size:9px;letter-spacing:1.1px;color:var(--muted);display:flex;align-items:center;gap:10px}
+    .eyebrow i{display:block;width:28px;height:1px;background:var(--orange)}
+    h1{font-family:var(--serif);font-weight:500;font-size:clamp(34px,5.4vw,46px);line-height:1.05;letter-spacing:-1.4px;margin:20px 0 14px}
+    h1 em{font-style:normal;color:var(--orange)}
+    .lede{margin:0;color:var(--muted);font-size:13px;line-height:1.75;max-width:420px}
+    form{margin-top:30px}
+    label{display:block;font-family:var(--mono);font-size:9px;letter-spacing:.8px;color:var(--muted);margin-bottom:9px}
+    .row{display:flex;gap:10px}
+    input[type=tel]{flex:1;min-width:0;height:50px;background:#0b1011;border:1px solid #3b423d;color:var(--paper);padding:0 14px;font-family:var(--mono);font-size:14px;letter-spacing:.5px}
+    input[type=tel]:focus{outline:none;border-color:var(--orange)}
+    input[type=tel]::placeholder{color:#5d6660}
+    button{height:50px;padding:0 20px;border:0;background:var(--orange);color:#171513;font-family:var(--mono);font-size:10px;letter-spacing:.8px;cursor:pointer;white-space:nowrap}
+    button:hover{background:#fa9068}
+    button[disabled]{background:#3a3f3b;color:#8d928c;cursor:wait}
+    .status{margin:16px 0 0;font-family:var(--mono);font-size:10px;line-height:1.7;letter-spacing:.3px;min-height:34px;color:var(--muted)}
+    .status.ok{color:var(--green)}
+    .status.err{color:#e79a86}
+    .fine{margin:26px 0 0;padding-top:18px;border-top:1px solid var(--line);font-size:10.5px;line-height:1.75;color:var(--dim)}
+    .fine a{color:var(--muted);border-bottom:1px solid var(--line)}
+    .fine a:hover{color:var(--orange)}
+    .footer{padding:22px 36px;border-top:1px solid var(--line);font-family:var(--mono);font-size:8px;letter-spacing:.7px;color:#6c736d;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    @media(max-width:560px){.topbar{padding:0 18px;height:65px}.card{padding:32px 22px 28px}.row{flex-direction:column}button{width:100%}.footer{padding:18px}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="LostSignal home"><span class="brand-mark">L<span>·</span>S</span><span class="brand-name">LOST<span>SIGNAL</span></span></a>
+    <a class="back" href="/">← BACK TO THE STORY</a>
+  </header>
+
+  <main>
+    <div class="card">
+      <div class="eyebrow"><i></i> CALLBACK TERMINAL / 01</div>
+      <h1>Leave a number.<br>She'll <em>call you</em>.</h1>
+      <p class="lede">Lin Che is holding the channel open. Give her a number that can take an international call and your phone will ring in a few seconds.</p>
+
+      <form id="callback-form" novalidate>
+        <label for="phone">NUMBER WITH COUNTRY CODE</label>
+        <div class="row">
+          <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+1 415 555 0123" required>
+          <button id="call-button" type="submit">CALL ME BACK</button>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </form>
+
+      <p class="fine" id="fine">Your number is used once to place this call and is not stored. The line speaks English. Prefer the browser? <a href="/#transmission">Play the story here</a>.</p>
+    </div>
+  </main>
+
+  <footer class="footer"><span>A VOICE-FIRST SCI-FI MYSTERY</span><span>TWILIO VOICE AI HACKATHON / TRACK 2</span></footer>
+
+  <script>
+    (() => {
+      'use strict';
+      const form = document.getElementById('callback-form');
+      const input = document.getElementById('phone');
+      const button = document.getElementById('call-button');
+      const status = document.getElementById('status');
+      const fine = document.getElementById('fine');
+      const sessionKey = 'lostsignal-session-id';
+      let sessionId = '';
+      let played = false;
+      try {
+        sessionId = localStorage.getItem(sessionKey) || '';
+        played = localStorage.getItem('lostsignal-played') === '1';
+      } catch { /* private mode */ }
+
+      function say(text, kind) {
+        status.textContent = text;
+        status.className = 'status' + (kind ? ' ' + kind : '');
+      }
+      function normalize(value) {
+        const raw = String(value || '').trim();
+        if (!raw) return '';
+        if (raw.startsWith('+')) return '+' + raw.slice(1).replace(/\D/g, '');
+        if (raw.startsWith('00')) return '+' + raw.slice(2).replace(/\D/g, '');
+        return raw.replace(/\D/g, '');
+      }
+
+      if (sessionId && played) {
+        fine.insertAdjacentHTML('beforebegin', '<p class="status ok">A word is already waiting on your side of the line. She remembers it.</p>');
+      }
+
+      (async () => {
+        try {
+          const response = await fetch('/api/config', { signal: AbortSignal.timeout(4000) });
+          const config = await response.json();
+          if (!config.callbackEnabled) {
+            button.disabled = true;
+            say('The callback line is not live yet. The browser story works right now.', 'err');
+          }
+        } catch {
+          button.disabled = true;
+          say('Could not reach the relay. Try again in a moment.', 'err');
+        }
+      })();
+
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (button.disabled) return;
+        const to = normalize(input.value);
+        if (!/^\+[1-9]\d{7,14}$/.test(to)) {
+          say('Add the country code first, for example +14155550123.', 'err');
+          input.focus();
+          return;
+        }
+        button.disabled = true;
+        button.textContent = 'DIALING…';
+        say('Placing the call. Keep this page open and pick up.', '');
+        try {
+          const response = await fetch('/api/callback', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ to, sessionId }),
+            signal: AbortSignal.timeout(15000)
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'The call could not be placed.');
+          say('Ringing now. Pick up and say hello.', 'ok');
+          button.textContent = 'CALL SENT';
+        } catch (error) {
+          say(error.message, 'err');
+          button.disabled = false;
+          button.textContent = 'TRY AGAIN';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

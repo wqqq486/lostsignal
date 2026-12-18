@@ -4,7 +4,7 @@
 
 **The line remembers.**
 
-An astronaut calls you from a failing space station and asks for a word she can use to recognize your voice. Then the line goes quiet. When she calls back, the voice on the other end remembers a detail from your first call. So does something outside the airlock.
+You dial a channel on a failing space station, and Lin Che picks up. She asks for one word she can use to recognize your voice. Then the line goes quiet. When you call back, she remembers the word without you saying it — and so does something outside the airlock.
 
 LostSignal is a voice-first, two-call science-fiction mystery for anyone who enjoys immersive audio stories, interactive fiction, and small choices with consequences. Talk naturally with Lin Che, look for clues, and decide whether to trust what you hear. Your signal carries across the disconnect, and your choices lead to rescue, a sealed hatch, or a lost signal.
 
@@ -19,7 +19,7 @@ Twilio Programmable Voice, Twilio ConversationRelay, Node.js, WebSocket, and an 
 ## Links to complete for entry
 
 - Public source repository: **[ADD PUBLIC REPOSITORY URL]**
-- Live phone number or protected outbound trigger: **[ADD TEST ACCESS]**
+- Live phone number, or the callback page at **[ADD /call URL]** where judges enter a number and the relay calls them back
 - Public YouTube demo, under three minutes: **[ADD VIDEO URL]**
 
 Before submitting, deploy the app, test the actual phone call, upload the video publicly, and replace every bracketed field. The browser simulation demonstrates the story and web design. It does not substitute for the live Twilio call required by the hackathon.

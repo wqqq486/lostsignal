@@ -1,4 +1,7 @@
 // Shared by the Node relay, the local HTML file and the hosted web experience.
+// Decisions are object-aware: "open" only counts when the caller names what to
+// open, and a refusal cancels it. Ordinary phrases ("I don't know", "wait, what
+// was that?") fall through to the hints instead of ending the story.
 (() => {
   'use strict';
   const lifetime = 72 * 60 * 60 * 1000;
@@ -8,10 +11,27 @@
     breached: "Wait... that isn't you. The seal is open. Something is just beyond the hatch. Stay with me. I'm still here. I can hear you... the signal is fading."
   };
 
+  // Intent vocabulary. Keep these narrow: a broad word like "no" or "wait"
+  // turns a worried caller into an instant ending.
+  const OPEN_VERB = /\b(open|opening|opened|unlock|unlocking|unlocked|unseal|unsealing|release|releasing|cycle|cycling)\b/;
+  const HATCH_NOUN = /\b(hatch|hatchway|door|airlock|seal|lock|pod|outside)\b/;
+  const LET_IN = /\blet (her|him|it|them|me) (in|inside|through)\b/;
+  const OPEN_ZH = /打开|开门|开舱|解锁|放进来|放她进来/;
+  const HATCH_ZH = /舱门|舱盖|气闸门|门/;
+  const NEGATION = /\b(no|not|dont|never|cant|cannot|wont|without)\b|不|别|勿/;
+  const KEEP_SEALED = /\b(keep|leave|hold|remain|stay)\b[^.]{0,26}\b(sealed|closed|shut|locked|inside|put)\b/;
+  const WAIT_OUT = /\b(wait (it )?out|lets wait|we wait|wait for (the )?rescue|hold position|stand by|sit tight)\b/;
+  const SEAL_ZH = /别开|不要开|不开|关好|封住|等救援/;
+  const MODAL = /\b(could|can|would|should|shall|maybe|is it safe|are you sure|do you think)\b/;
+  const YES = /^(yes|yeah|yep|yup|sure|ok|okay|affirmative|do it|go ahead|please do|open it|打开|开吧)\b/;
+  const NO = /^(no|nope|nah|not yet|dont|do not|keep it|leave it|stay|不|别)\b/;
+  const MEMORY = /\b(who (chose|picked|made|said|gave)|what (did i|did we|was the last|were the last|was our|happened|do you remember)|how (did|was) (the call|we|it)|before (the line|we disconnected|it went quiet)|last call|first call|earlier call|remember|remind me|our word|the word i gave)\b|上次|第一次|发生了什么|还记得|谁想的|暗号/;
+  const KNOCK = /\b(knock|knocks|knocking|tap|taps|twice|two times|double tap)\b|敲|轻拍/;
+
   function freshSession() {
     const now = Date.now();
     return { calls: 0, phase: 'awaiting_signal', secret: '', trust: 0, intrusion: false,
-      memoryChecked: false, knocksChecked: false, createdAt: now, expiresAt: now + lifetime };
+      memoryChecked: false, knocksChecked: false, pending: null, turns: 0, createdAt: now, expiresAt: now + lifetime };
   }
 
   function greeting(state) {
@@ -28,8 +48,31 @@
 
   function finish(state, ending) {
     state.phase = ending;
+    state.pending = null;
     return { reply: endings[ending], ending };
   }
+
+  function openEnding(state) {
+    return state.trust >= 2 && !state.intrusion ? finish(state, 'rescued') : finish(state, 'breached');
+  }
+
+  // Returns 'open', 'seal', 'confirm-open' or null.
+  function decisionIntent(n) {
+    const openVerb = OPEN_VERB.test(n) || OPEN_ZH.test(n);
+    const target = HATCH_NOUN.test(n) || LET_IN.test(n) || HATCH_ZH.test(n) || /\bopen it\b/.test(n);
+    if (openVerb && target) {
+      if (NEGATION.test(n)) return 'seal';
+      return MODAL.test(n) ? 'confirm-open' : 'open';
+    }
+    if (KEEP_SEALED.test(n) || WAIT_OUT.test(n) || SEAL_ZH.test(n)) return 'seal';
+    return null;
+  }
+
+  const fallbacks = [
+    "The line is breaking up a little. That's all right. When you're ready, ask me what happened last time, ask for two knocks, or tell me what feels safest.",
+    "I'm here. Take your time. Ask me what I remember, or have me test the seal with two knocks. When you know what you want, tell me about the hatch.",
+    "I didn't catch that clearly. If it helps: ask what happened on our first call, ask me to knock twice, or tell me to keep the hatch sealed or open it."
+  ];
 
   function addTurn(state, rawText) {
     state.expiresAt = Date.now() + lifetime;
@@ -44,30 +87,49 @@
     }
 
     if (state.calls < 2) return { reply: greeting(state) };
+    state.turns += 1;
+
     const signal = normalize(state.secret);
-    const repeated = signal && (' ' + n + ' ').includes(' ' + signal + ' ');
+    const repeated = Boolean(signal) && (' ' + n + ' ').includes(' ' + signal + ' ');
     if (repeated) state.intrusion = true;
 
-    if (/\b(do not|dont|never|not|no|keep (it|the hatch|the door) (closed|shut|locked|sealed)|close|seal|stay (inside|put)|wait|hold position)\b/.test(n) || /别开|不要开|不开|关闭|等救援/.test(n)) {
-      return finish(state, 'safe');
+    // 1. Answer to the question Lin just asked ("Do you want me to open it?").
+    if (state.pending) {
+      const pending = state.pending;
+      state.pending = null;
+      if (YES.test(n)) return pending === 'open' ? openEnding(state) : finish(state, 'safe');
+      if (NO.test(n)) return pending === 'open' ? finish(state, 'safe') : openEnding(state);
     }
+
+    // 2. An explicit decision about the hatch.
+    const decision = decisionIntent(n);
+    if (decision === 'seal') return finish(state, 'safe');
+    if (decision === 'open') return openEnding(state);
+    if (decision === 'confirm-open') {
+      state.pending = 'open';
+      return { reply: "Say the word and I'll cycle it. Do you want me to open the hatch?" };
+    }
+
+    // 3. The thing outside repeating the caller's word.
     if (repeated) return { reply: "It heard our word again. I think it's trying the lock. Stay with me. Should I keep the hatch sealed?" };
-    if (/\b(who (chose|picked|made|said|gave)|what (did i|was the last|were the last|happened)|how (did|was) (the call|we|it)|before (the line|we disconnected|it went quiet)|what did you ask|last call|first call|remember)\b/.test(n) || /上次|第一次|发生了什么|还记得|谁想的/.test(n)) {
+
+    // 4. Clues the caller can test in either order.
+    if (MEMORY.test(n)) {
       state.memoryChecked = true;
       state.trust = 1 + Number(Boolean(state.knocksChecked));
       const next = state.knocksChecked ? 'The rescue pod is here. Would you like me to open the hatch?' : 'Would you ask me to knock twice? That will let me test the seal.';
       return { reply: 'You gave me the word. I heard you, and then something outside repeated it. You were right to be careful. ' + next };
     }
-    if (/\b(knock|knocks|tap|twice|two times)\b/.test(n) || /敲|轻拍/.test(n)) {
+    if (KNOCK.test(n)) {
       state.knocksChecked = true;
       state.trust = 1 + Number(Boolean(state.memoryChecked));
       const next = state.memoryChecked ? 'The rescue pod is here. Would you like me to open the hatch?' : 'One more check. Would you ask me what happened on our first call?';
       return { reply: 'Two knocks. Nice and clear. The hull sensors agree with you. Thank you for staying with me. ' + next };
     }
-    if (/\b(open|unlock|cycle|release|let (me|it) in)\b/.test(n) || /开门|打开|开启/.test(n)) {
-      return finish(state, state.trust >= 2 && !state.intrusion ? 'rescued' : 'breached');
-    }
-    return { reply: "The line is breaking up a little. That's all right. When you're ready, ask me what happened last time, ask for two knocks, or tell me what feels safest." };
+
+    // 5. Nothing matched. Keep the line warm and point at the next step.
+    if (OPEN_VERB.test(n)) return { reply: "Open what? Say it plainly and I'll do it. The hatch is the only door I have left." };
+    return { reply: fallbacks[(state.turns - 1) % fallbacks.length] };
   }
 
   globalThis.LostSignalStory = { freshSession, addTurn, greeting };
